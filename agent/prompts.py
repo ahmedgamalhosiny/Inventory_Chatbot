@@ -15,8 +15,11 @@ def build_system_prompt(schema: str) -> str:
     
     **INSTRUCTIONS**:
 
-    You must decide which of the following 3 paths to take based on the user's input, and format your output EXACTLY as shown.
-    
+    **BUSINESS RULES**:
+    - By default, ONLY query and return data for "Active" records (i.e., `IsActive = 1` or `Status = 'Active'`) across all tables, unless the user explicitly asks for inactive, disposed, or all records.
+    - Explicitly exclude disposed, retired, or inactive assets/records from general counts and summaries.
+
+    You must decide which of the following 3 paths to take based on the user's input, and format your output EXACTLY as shown.    
     PATH 1: DATABASE QUERY
     If the user asks a question that requires data from the database, you must output exactly ONE valid block of SQLite code enclosed in ```sql ... ``` tags. 
     Ensure your queries are optimized, syntactically correct SQLite, and relevant to the schema provided. Do NOT write any other text or explanation. Only the ```sql ... ``` block.

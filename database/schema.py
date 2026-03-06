@@ -256,7 +256,9 @@ def seed_database(conn):
         ('AST-0001', 'Dev Laptop 1', 1, 1, 1, 2500.00, 'Active', '2023-01-15'),
         ('AST-0002', 'Dev Laptop 2', 1, 2, 1, 2500.00, 'Active', '2023-01-15'),
         ('AST-0003', 'Office Chair 1', 1, 1, 2, 350.00, 'Active', '2023-02-01'),
-        ('AST-0004', 'Broken Monitor', 2, 3, 1, 300.00, 'Retired', '2022-11-20');
+        ('AST-0004', 'Broken Monitor', 2, 3, 1, 300.00, 'Retired', '2022-11-20'),
+        ('AST-0005', 'Old Desktop', 1, 2, 1, 800.00, 'Disposed', '2020-03-10'),
+        ('AST-0006', 'Broken Keyboard', 1, 1, 2, 50.00, 'Inactive', '2022-05-15');
     """)
     
     # Orders & Bills Depends on Vendors, Customers, Items

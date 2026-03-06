@@ -18,3 +18,28 @@ The bot routes your questions into one of **3 expected paths**:
 
 ### The Database
 We used **SQLite**. It’s lightweight, incredibly fast, and lives right inside a single file (`inventory.db`). This makes it beautifully simple to set up and test without needing to install heavy database servers!
+
+## Architecture Diagram
+The following diagram illustrates the system design and data flow for the Inventory Chatbot (SQL):
+
+![Architecture Diagram](graph.PNG)
+
+## Setup & Running Instructions
+
+### 1. Requirements & Dependencies
+Before running the project, ensure you have Python installed and install the required dependencies:
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Environment Variables
+You need to set up your environment variables. Create a `.env` file in the root directory and add your Groq API key:
+```env
+GROQ_API_KEY=your_api_key_here
+```
+
+### 3. Run the Chatbot
+To start the terminal-based conversational agent, run the following command in your terminal from the root directory:
+```bash
+python main.py
+```
