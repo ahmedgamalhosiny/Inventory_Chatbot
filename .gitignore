@@ -1,0 +1,26 @@
+# Environments
+.env
+
+# Virtual Environment
+venv/
+
+
+# Database
+*.db
+*.sqlite3
+database/inventory.db
+inventory.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# IDEs
+.vscode/
+.idea/
+
+# Agent State
+.langchain/
+__pycache__/
