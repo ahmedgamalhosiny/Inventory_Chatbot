@@ -200,83 +200,12 @@ def setup_db():
             cursor.execute(table_query)
         
         conn.commit()
-        
-        seed_database(conn)
+        print("Database schema created successfully.")
         
     except sqlite3.Error as e:
         print(f"An error occurred during setup: {e}")
     finally:
         conn.close()
 
-
-
-def seed_database(conn):
-    """
-    Seeds the database with realistic sample data if it's empty.
-    """
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM Customers")
-    if cursor.fetchone()[0] > 0:
-        print("Database already contains data. Skipping seed.")
-        return
-        
-    print("Seeding database with sample data... This might take a second.")
-    
-    
-    cursor.executescript("""
-        INSERT INTO Customers (CustomerCode, CustomerName, Email, BillingCity, BillingCountry) VALUES 
-        ('CUST001', 'Acme Corp', 'billing@acme.com', 'New York', 'USA'),
-        ('CUST002', 'Globex Inc', 'accounts@globex.ca', 'Toronto', 'Canada');
-
-        INSERT INTO Vendors (VendorCode, VendorName, City, Country) VALUES 
-        ('VEND001', 'Dell Tech', 'Round Rock', 'USA'),
-        ('VEND002', 'Office Supplies Co.', 'Chicago', 'USA');
-
-        INSERT INTO Sites (SiteCode, SiteName, City, Country) VALUES 
-        ('HQ-NY', 'New York Headquarters', 'New York', 'USA'),
-        ('WH-NJ', 'New Jersey Warehouse', 'Newark', 'USA');
-        
-        INSERT INTO Items (ItemCode, ItemName, Category, UnitOfMeasure) VALUES 
-        ('ITM-LAP-001', 'Dell XPS 15', 'Electronics', 'EA'),
-        ('ITM-MON-001', 'Dell 27" Monitor', 'Electronics', 'EA'),
-        ('ITM-CHAIR-001', 'Ergonomic Chair', 'Furniture', 'EA');
-    """)
-    
-    # Locations Depends on Sites
-    cursor.executescript("""
-        INSERT INTO Locations (SiteId, LocationCode, LocationName) VALUES 
-        (1, 'FL1', 'Floor 1 HQ'),
-        (1, 'FL2', 'Floor 2 HQ'),
-        (2, 'ZONE-A', 'Receiving Zone WH');
-    """)
-    
-    # Assets Depends on Sites, Locations, Vendors
-    cursor.executescript("""
-        INSERT INTO Assets (AssetTag, AssetName, SiteId, LocationId, VendorId, Cost, Status, PurchaseDate) VALUES 
-        ('AST-0001', 'Dev Laptop 1', 1, 1, 1, 2500.00, 'Active', '2023-01-15'),
-        ('AST-0002', 'Dev Laptop 2', 1, 2, 1, 2500.00, 'Active', '2023-01-15'),
-        ('AST-0003', 'Office Chair 1', 1, 1, 2, 350.00, 'Active', '2023-02-01'),
-        ('AST-0004', 'Broken Monitor', 2, 3, 1, 300.00, 'Retired', '2022-11-20'),
-        ('AST-0005', 'Old Desktop', 1, 2, 1, 800.00, 'Disposed', '2020-03-10'),
-        ('AST-0006', 'Broken Keyboard', 1, 1, 2, 50.00, 'Inactive', '2022-05-15');
-    """)
-    
-    # Orders & Bills Depends on Vendors, Customers, Items
-    cursor.executescript("""
-        INSERT INTO Bills (VendorId, BillNumber, BillDate, TotalAmount, Status) VALUES 
-        (1, 'INV-DELL-998', '2023-01-15', 5000.00, 'Paid'),
-        (2, 'INV-OFFICE-123', '2023-02-01', 350.00, 'Paid');
-
-        INSERT INTO SalesOrders (SONumber, CustomerId, SODate, Status, SiteId) VALUES 
-        ('SO-2023-001', 1, '2023-05-10', 'Shipped', 2);
-        
-        INSERT INTO SalesOrderLines (SOId, LineNumber, ItemId, ItemCode, Description, Quantity, UnitPrice) VALUES 
-        (1, 1, 1, 'ITM-LAP-001', 'Dell XPS 15', 5, 2900.00),
-        (1, 2, 2, 'ITM-MON-001', 'Dell 27 Monitor', 10, 400.00);
-    """)
-    
-    conn.commit()
-    print("Sample data successfully injected!")
-    
 if __name__ == "__main__":
     setup_db()

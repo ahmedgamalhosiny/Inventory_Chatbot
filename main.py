@@ -22,7 +22,6 @@ def main():
     print("Type 'exit' or 'quit' to close the program.")
     print("--------------------------------------------------\n")
     
-    # session id so the system keep separaet memory fro each conversation
     thread_id = str(uuid.uuid4())
     config = {"configurable": {"thread_id": thread_id}}
     
@@ -39,37 +38,34 @@ def main():
 
 
             inputs = {"messages": [HumanMessage(content=user_input)]}
-            
             print("\nThinking...")
             
-            
-            final_response = None
-            sql_used = None
-            
-
-            config = {"configurable": {"thread_id": thread_id}}
-            
-            for event in app.stream(inputs, config, stream_mode="values"):
-
-                messages = event.get("messages", [])
-                if messages:
-                    latest_msg = messages[-1]
-                    
-
-                    if "```sql" in latest_msg.content:
-                        sql_used = latest_msg.content
-                        print(">> Agent decided to query the database")
-
-
-                    elif latest_msg.type == "ai":
-                        final_response = latest_msg.content
-            
-
-            print("--------------------------------------------------")
-            if sql_used:
-                print(f"\nSQL Used:\n{sql_used}\n")
+            final_state = None
+            for event in app.stream(inputs, config, stream_mode="updates"):
+                # Track the updates to see what's happening internally if you want
+                # But for the user, we just wait until the end or check specific nodes
+                final_state = event 
                 
-            print(f"Chatbot: {final_response}")
+                # Proactively print when we see SQL being generated
+                for node_name, state_update in event.items():
+                    if "sql" in state_update and state_update["sql"]:
+                        # Extract raw SQL for logging
+                        raw_sql = state_update["sql"]
+                        if "```sql" in raw_sql:
+                            raw_sql = raw_sql.split("```sql")[1].split("```")[0].strip()
+                        print(f">> Agent generated SQL query")
+
+            # After the graph finishes, we get the final state
+            # Note: app.stream returns updates, to get final state we can use app.get_state
+            state_snapshot = app.get_state(config)
+            messages = state_snapshot.values.get("messages", [])
+            
+            print("--------------------------------------------------")
+            if messages:
+                latest_msg = messages[-1]
+                if latest_msg.type == "ai":
+                    print(f"Chatbot: {latest_msg.content}")
+            
             print("--------------------------------------------------\n")
             
         except Exception as e:

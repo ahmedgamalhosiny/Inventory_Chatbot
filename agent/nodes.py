@@ -1,104 +1,107 @@
-import json
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
-from langchain_groq import ChatGroq
-
-from agent.state import InventoryState
-from agent.prompts import build_system_prompt
+from .state import InventoryState
+from .prompts import *
 from database.database import execute_query, get_schema_description
+from langchain_groq import ChatGroq
+from langchain_core.messages import SystemMessage, AIMessage
 
+# Initialize the LLM
+llm = ChatGroq(model_name='openai/gpt-oss-120b', temperature=0)
 
-llm = ChatGroq(model_name="llama-3.1-8b-instant", temperature=0)
-
-def llm_node(state: InventoryState):
+def get_messages_with_system(prompt_content, state):
     """
-    The Brain and Central Router.
-    It looks at the conversation history, any SQL errors, or any SQL results,
-    and decides what to do next.
+    Combines the core system prompt with node-specific instructions into a 
+    single SystemMessage for better coherence, followed by the conversation history.
     """
-    
-    schema = get_schema_description()
-    system_prompt = build_system_prompt(schema)
-    
-    messages = state.get("messages", [])
-    sql_error = state.get("sql_error", None)
-    sql_results = state.get("sql_results", None)
-    
-    # inject context if we are looping back from DB
-    context_message = ""
-    if sql_error:
-        context_message += f"\nDATABASE ERROR FROM YOUR LAST QUERY: {sql_error}\nPlease fix your SQL and try again."
-    elif sql_results is not None:
-        context_message += f"\nDATABASE RESULTS: {json.dumps(sql_results)}\nPlease formulate a conversational answer for the user."
+    combined_system = f"{system_prompt}\n\n{prompt_content}"
+    return [SystemMessage(content=combined_system)] + state['messages']
 
 
-    if context_message:
-        messages_to_send = [SystemMessage(content=system_prompt)] + messages + [HumanMessage(content=context_message)]
-    else:
-        messages_to_send = [SystemMessage(content=system_prompt)] + messages
-        
 
-    response = llm.invoke(messages_to_send)
-    
+def intent_classifier_node(state: InventoryState) -> dict:
+    """Classifies user intent."""
+    messages = get_messages_with_system(intent_classifier_prompt, state)
+    response = llm.invoke(messages)
+    intent = response.content.strip().upper()
+    return {"intent": intent}
 
-    # clean the response from [CHAT] if existed (ex: out of context)
-    if response.content.startswith("[CHAT]"):
-         cleaned_msg = response.content.replace("[CHAT]", "").strip()
-         return {"messages": [AIMessage(content=cleaned_msg)]}
 
-         
+def chitchat_node(state: InventoryState) -> dict:
+    """Handles general conversation."""
+    messages = get_messages_with_system(chitchat_prompt, state)
+    response = llm.invoke(messages)
     return {"messages": [response]}
 
 
+def generator_node(state: InventoryState) -> dict:
+    """Generates SQL query using the current database schema."""
+    schema = get_schema_description()
+    formatted_prompt = generator_prompt.format(schema=schema)
+    
+    messages = get_messages_with_system(formatted_prompt, state)
+    response = llm.invoke(messages)
+    return {"sql": response.content}
 
 
-def execute_sql_node(state: InventoryState):
-    """
-    The Database Execution.
-    It extracts the SQL from the LLM's message, runs it, and updates the State.
-    """
+def executer_node(state: InventoryState) -> dict:
+    """Executes SQL query against SQLite."""
+    sql_text = state.get('sql', "")
+    
+    # Robust SQL extraction
+    clean_sql = sql_text
+    if "```sql" in sql_text:
+        clean_sql = sql_text.split("```sql")[1].split("```")[0].strip()
+    elif "```" in sql_text:
+        clean_sql = sql_text.split("```")[1].split("```")[0].strip()
+    
+    clean_sql = clean_sql.strip().rstrip(';')
+    
+    print(f">> Executing SQL:\n{clean_sql}")
+    result = execute_query(clean_sql)
 
-    last_message = state["messages"][-1].content
-    
-    # extract SQL string between the ```sql ``` 
-    if "```sql" in last_message:
-        try:
-            sql_query = last_message.split("```sql")[1].split("```")[0].strip()
-        except IndexError:
-            return {"sql_error": "Syntax Error formatting markdown tags. Please wrap query in ```sql and ```"}
-    else:
-        return {"sql_error": "No SQL found in output. Please wrap query in ```sql and ```."}
-        
-    print(f"\\n[DB NODE] Executing: {sql_query}\\n")
-    
-    # hit the DB
-    result = execute_query(sql_query)
-    
-    if result["success"]:
+    if result['success']:
         return {
-            "current_sql": sql_query,
-            "sql_results": result["data"],
-            "sql_error": None, # clean the error state 
-            "error_count": 0   # reset oscillation counter
+            "sql_results": str(result['data']),
+            "sql_error": None
         }
-
     else:
-        # record error and increment counter
-        current_errors = state.get("error_count", 0)
-
+        current_errors = state.get('error_count', 0)
         return {
-            "current_sql": sql_query,
-            "sql_error": result["error"],
+            "sql_error": result['error'],
             "error_count": current_errors + 1
         }
-        
 
-def oscillation_node(state: InventoryState):
-    """
-    Safe Fail.
-    If the LLM can't write valid SQL after 3 tries, we stop the loop and tell the user.
-    """
-    failure_msg = "I'm having trouble querying the database for that information right now. Could you please rephrase your request? Perhaps it doesn't align with my current records."
+
+def responder_node(state: InventoryState) -> dict:
+    """Converts SQL results into Natural Language."""
+    error_count = state.get('error_count', 0)
+    max_retries_note = " (Maximum correction attempts reached)" if error_count >= 3 else ""
     
-    return {
-        "messages": [AIMessage(content=failure_msg)]
-    }
+    formatted_prompt = responder_prompt.format(
+        sql_results=state.get('sql_results', "No records found."),
+        error_message=f"{state.get('sql_error', 'None')}{max_retries_note}"
+    )
+        
+    messages = get_messages_with_system(formatted_prompt, state)
+    response = llm.invoke(messages)
+    return {"messages": [response]}
+
+
+def corrector_node(state: InventoryState) -> dict:
+    """Fixes failed SQL queries using the schema and error message."""
+    schema = get_schema_description()
+    formatted_prompt = corrector_prompt.format(
+        schema=schema,
+        failed_query=state.get('sql', "Unknown"),
+        error_message=state.get('sql_error', "Unknown error")
+    )
+        
+    messages = get_messages_with_system(formatted_prompt, state)
+    response = llm.invoke(messages)
+    return {"sql": response.content}
+
+
+def out_of_scope_node(state: InventoryState) -> dict:
+    """Handles requests outside the inventory scope."""
+    messages = get_messages_with_system(out_of_scope_prompt, state)
+    response = llm.invoke(messages)
+    return {"messages": [response]}

@@ -1,22 +1,12 @@
-from typing import TypedDict, Annotated, Optional
-from langgraph.graph.message import add_messages
+from typing import Annotated, Optional, TypedDict, List 
 from langchain_core.messages import AnyMessage
-
+from langgraph.graph.message import add_messages
 
 
 class InventoryState(TypedDict):
-    
-    # conversation history
-    messages: Annotated[list[AnyMessage], add_messages]
-    
-    # generated SQL query
-    current_sql: Optional[str]
-    
-    # error to self correct
+    messages: Annotated[List[AnyMessage], add_messages]
+    intent: str
+    sql: Optional[str]
+    sql_results: Optional[str]
     sql_error: Optional[str]
-    
-    # if query seccess the rows saved here
-    sql_results: Optional[list[dict]]
-    
-    # oscillation 
     error_count: int

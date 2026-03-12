@@ -1,66 +1,74 @@
-from langgraph.graph import StateGraph, START, END
+from .nodes import *
+from .state import InventoryState
+from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
-from agent.state import InventoryState
-from agent.nodes import llm_node, execute_sql_node, oscillation_node
 
 
-def route_from_llm(state: InventoryState) -> str:
-    """
-    Decides where to go after the LLM respond.
-    """
-    last_message = state["messages"][-1].content
+workflow = StateGraph(InventoryState)
+
+
+workflow.add_node("intent_classifier", intent_classifier_node)
+workflow.add_node("chitchat", chitchat_node)
+workflow.add_node("out_of_scope", out_of_scope_node)
+workflow.add_node("generator", generator_node)
+workflow.add_node("executer", executer_node)
+workflow.add_node("corrector", corrector_node)
+workflow.add_node("responder", responder_node)
+
+
+
+def route_after_classifier(state: InventoryState):
+    intent = state.get("intent", "").upper()
+    if "SQL" in intent:
+        return "generator"
+    if "CHITCHAT" in intent:
+        return "chitchat"
+    return "out_of_scope"
     
-    # If SQL tags hit the database.
-    if "```sql" in last_message:
-        return "execute_sql"
+
+def route_after_execution(state: InventoryState):
+    if state.get("sql_error") is None:
+        return "responder"
     
-    # Path 2, 3, or final DB answer -> done.
-    return "end"
 
-
-def route_from_db(state: InventoryState) -> str:
-    """
-    Decides where to go after the Database returns.
-    OSCILLATION logic 
-    """
     if state.get("error_count", 0) >= 3:
-        print("OSCILLATION DETECTED! Routing to safe fail.")
-        return "oscillation"
+        print("!! Max correction attempts reached. Stopping !!")
+        return "responder"
         
-    # success or error always loop back to the LLM.
-    return "llm"
+    return "corrector"
 
 
 
-# GRAPH
-
-builder = StateGraph(InventoryState)
-
-builder.add_node("llm", llm_node)
-builder.add_node("execute_sql", execute_sql_node)
-builder.add_node("oscillation", oscillation_node)
-
-builder.add_edge(START, "llm")
+workflow.set_entry_point("intent_classifier")
 
 
-builder.add_conditional_edges(
-    "llm",
-    route_from_llm, 
+workflow.add_conditional_edges(
+    "intent_classifier",
+    route_after_classifier,
     {
-    "execute_sql": "execute_sql",
-    "end": END
-})
+        "generator": "generator",
+        "chitchat": "chitchat",
+        "out_of_scope": "out_of_scope"
+    }
+)
 
 
-builder.add_conditional_edges("execute_sql", route_from_db, {
-    "oscillation": "oscillation",
-    "llm": "llm"
-})
+workflow.add_conditional_edges(
+    "executer",
+    route_after_execution,
+    {
+        "responder": "responder",
+        "corrector": "corrector"
+    }
+)
 
 
-builder.add_edge("oscillation", END)
+
+workflow.add_edge("chitchat", END)
+workflow.add_edge("out_of_scope", END)
+workflow.add_edge("generator", "executer")
+workflow.add_edge("corrector", "generator") # The loop back!
+workflow.add_edge("responder", END)
 
 
-memory = MemorySaver()
-app = builder.compile(checkpointer=memory)
-
+app = workflow.compile(checkpointer=MemorySaver())

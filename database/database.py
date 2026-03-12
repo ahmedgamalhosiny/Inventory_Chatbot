@@ -2,7 +2,7 @@ import sqlite3
 import os
 
 
-DB_FILE = os.path.join(os.path.dirname(__file__), "inventory.db")
+DB_FILE = os.path.join(os.path.dirname(__file__), "database", "inventory.db")
 
 def get_connection():
     """Creates and returns a connection to the SQLite database."""
@@ -39,21 +39,35 @@ def execute_query(query: str) -> dict:
 
 def get_schema_description() -> str:
     """
-    Returns a string describing our database schema. 
+    Dynamically generates a description of the database schema by querying
+    the sqlite_master table.
     """
-    return '''
-    Database Schema:
-
-    1. Customers (CustomerId, CustomerCode, CustomerName, Email, Phone, BillingAddress1, BillingCity, BillingCountry, IsActive)
-    2. Vendors (VendorId, VendorCode, VendorName, Email, Phone, AddressLine1, City, Country, IsActive)
-    3. Sites (SiteId, SiteCode, SiteName, AddressLine1, City, Country, TimeZone, IsActive)
-    4. Locations (LocationId, SiteId [FK], LocationCode, LocationName, ParentLocationId [FK], IsActive)
-    5. Items (ItemId, ItemCode, ItemName, Category, UnitOfMeasure, IsActive)
-    6. Assets (AssetId, AssetTag, AssetName, SiteId [FK], LocationId [FK], SerialNumber, Category, Status, Cost, PurchaseDate, VendorId [FK])
-    7. Bills (BillId, VendorId [FK], BillNumber, BillDate, DueDate, TotalAmount, Currency, Status)
-    8. PurchaseOrders (POId, PONumber, VendorId [FK], PODate, Status, SiteId [FK])
-    9. PurchaseOrderLines (POLineId, POId [FK], LineNumber, ItemId [FK], ItemCode, Description, Quantity, UnitPrice)
-    10. SalesOrders (SOId, SONumber, CustomerId [FK], SODate, Status, SiteId [FK])
-    11. SalesOrderLines (SOLineId, SOId [FK], LineNumber, ItemId [FK], ItemCode, Description, Quantity, UnitPrice)
-    12. AssetTransactions (AssetTxnId, AssetId [FK], FromLocationId [FK], ToLocationId [FK], TxnType, Quantity, TxnDate, Note)
-    '''
+    conn = get_connection()
+    cursor = conn.cursor()
+    
+    try:
+        # Get all table names
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+        tables = [row[0] for row in cursor.fetchall()]
+        
+        schema_desc = "Database Schema:\n\n"
+        for table_name in tables:
+            # Get column info for each table
+            cursor.execute(f"PRAGMA table_info({table_name});")
+            columns = cursor.fetchall()
+            
+            # Format: TableName (Col1, Col2 [PK], Col3 [FK], ...)
+            # PRAGMA table_info returns (id, name, type, notnull, default_value, pk)
+            col_list = []
+            for col in columns:
+                col_name = col[1]
+                is_pk = " [PK]" if col[5] else ""
+                col_list.append(f"{col_name}{is_pk}")
+            
+            schema_desc += f"{table_name} ({', '.join(col_list)})\n"
+        
+        return schema_desc
+    except sqlite3.Error as e:
+        return f"Error fetching schema: {e}"
+    finally:
+        conn.close()
