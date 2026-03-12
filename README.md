@@ -1,6 +1,6 @@
 # Enterprise Inventory Chatbot 
 
-A smart, conversational inventory managing assistant.
+A smart, conversational inventory management assistant powered by LangGraph.
 
 ## Tech Behind the Scenes
 
@@ -17,14 +17,32 @@ The bot routes your questions into one of **3 specialized paths**:
 3. **OUT_OF_SCOPE**: For unrelated requests (e.g., "Tell me a joke"). The bot politely declines and guides you back to inventory topics.
 
 ### Advanced Features
-- **Self-Correction Loop**: If a generated SQL query fails (e.g., due to a syntax error or missing column), the bot automatically analyzes the error, fixes the query, and re-executes it (up to 3 attempts).
+- **Self-Correction Loop**: If a generated SQL query fails, the bot automatically analyzes the error, fixes the query, and re-executes it (up to 3 attempts).
+- **Max Retries Notification**: If the bot reaches its maximum correction attempts without success, it proactively informs you of the technical difficulty and suggests rephrasing, ensuring transparency.
 - **Persistent Memory**: Thanks to `MemorySaver`, the bot remembers your previous questions within a session (using `thread_id`).
-- **Clean Output**: Interactive terminal output is optimized to show you only the data you need without technical noise.
+- **Clean Output**: Interactive terminal output is optimized to show only the data you need without technical noise.
+
+## Project Structure
+```text
+inventory_chatbot/
+├── agent/                  # Core Bot Logic
+│   ├── graph.py            # LangGraph workflow & routing
+│   ├── nodes.py            # Processing logic for each graph step
+│   ├── prompts.py          # AI instructions & personas
+│   └── state.py            # Chatbot state definition
+├── database/               # Data Layer
+│   ├── database.py         # connection handling & query execution
+│   ├── schema.py           # Table definitions & setup
+│   └── seed_db.py          # Script for populating test data
+├── main.py                 # Application entry point
+├── requirements.txt        # Python dependencies
+└── .env                    # API configuration
+```
 
 ## Architecture Diagram
 The system follows a modular state-machine design:
 
-![Architecture Diagram](graph.PNG)
+![Architecture Diagram](images/graph.PNG)
 
 ## Setup & Running Instructions
 

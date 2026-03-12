@@ -2,7 +2,7 @@ import sqlite3
 import os
 
 
-DB_FILE = os.path.join(os.path.dirname(__file__), "database", "inventory.db")
+DB_FILE = os.path.join(os.path.dirname(__file__), "inventory.db")
 
 def get_connection():
     """Creates and returns a connection to the SQLite database."""
